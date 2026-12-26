@@ -2,7 +2,7 @@ import os
 import glob
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 import matplotlib
-matplotlib.use('Agg') 
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 # ============================================================
@@ -59,24 +59,26 @@ COLORS = [
 
 
 def find_event_file(log_dir, model):
-    """在log_dir下寻找包含指定model路径的最新tfevents文件"""
+    """按日志内的开始时间选取最近一次运行，避免复制文件打乱顺序。"""
     pattern = os.path.join(log_dir, "**", model, "**", "*.tfevents.*")
-    files = glob.glob(pattern, recursive=True)
-    
-    if not files:
-        pattern_fallback = os.path.join(log_dir, model, "*.tfevents.*")
-        files = glob.glob(pattern_fallback)
-
-    if not files:
-        return None
-
-    # 按文件修改时间排序，取最新的一个event文件
-    files = sorted(files, key=os.path.getmtime)
-    return files[-1]
+    latest_file = None
+    latest_time = float("-inf")
+    for path in sorted(glob.glob(pattern, recursive=True)):
+        if path.endswith(".incomplete"):
+            continue
+        try:
+            timestamp = EventAccumulator(path).FirstEventTimestamp()
+        except (OSError, ValueError) as exc:
+            print(f"[跳过] 无法读取日志 {path}: {exc}")
+            continue
+        if timestamp > latest_time:
+            latest_file = path
+            latest_time = timestamp
+    return latest_file
 
 
 def load_scalars(log_dir, model):
-    """读取scalar数据，并对acc/error乘以 100"""
+    """优先读取错误率，旧日志从准确率换算，loss 保留原值。"""
     event_file = find_event_file(log_dir, model)
     if event_file is None:
         print(f"[跳过] 未找到 {model} 的 event 文件")
@@ -105,8 +107,9 @@ def load_scalars(log_dir, model):
                 steps = [s.step for s in scalars]
                 raw_values = [s.value for s in scalars]
 
-                # 如果是error/acc，直接乘以 100 转换成百分比
-                if "error" in key:
+                if t.endswith("acc"):
+                    values = [(1.0 - v) * 100.0 for v in raw_values]
+                elif t.endswith("error"):
                     values = [v * 100.0 for v in raw_values]
                 else:
                     values = raw_values
@@ -167,6 +170,7 @@ def main():
     plt.tight_layout()
     
     plt.savefig(OUTPUT_IMG, dpi=300)
+    plt.close()
     print(f"\n绘图完成,图片已保存至: {OUTPUT_IMG}")
 
 

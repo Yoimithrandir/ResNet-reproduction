@@ -157,11 +157,13 @@ python Inference.py --model ResNet18 --option A
 
 ### 数据准备
 
-无需手动下载，运行训练脚本时 `torchvision` 会自动下载 CIFAR-10 到 `./data`。数据划分为：
+首次创建数据加载器时，`torchvision` 会自动将 CIFAR-10 下载到 `./data`。训练集和验证集从官方的 50,000 张训练图片中划分。
 
 - 训练集 45,000 张
-- 验证集 5,000 张（从原始 50k 训练集中随机划分）
-- 测试集 10,000 张
+- 验证集 5,000 张
+- 测试集 10,000 张，沿用官方测试集
+
+数据划分固定使用种子 `127`。不同模型和不同训练种子共用同一份验证集。旧版训练没有固定划分，旧检查点可能已经见过当前验证集中的样本。比较旧模型时请使用官方测试集。
 
 数据增强（训练）：`RandomCrop(32, padding=4, padding_mode='reflect')` + `RandomHorizontalFlip`；预处理只**减去均值**（`Normalize(mean, std=(1,1,1))`，不做标准差归一化），与论文一致。
 
@@ -186,6 +188,8 @@ python CIFAR10_train.py --model PlainNet20 --amp
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `--model` | str | `PlainNet20` | ResNet20/32/44/56/110/1202、PlainNet20/32/44/56 |
+| `--seed` | int | `127` | 控制模型初始化、训练样本打乱和随机增强，不改变数据划分 |
+| `--num_workers` | int | `16` | 数据加载进程数，设为 `0` 时在主进程加载 |
 | `--n_epochs` | int | `182` | 总 epoch 数（≈64k 迭代） |
 | `--batch_size` | int | `128` | 批次大小 |
 | `--lr` | float | `0.1` | 初始学习率 |
@@ -218,6 +222,8 @@ python CIFAR10_draw_curve.py
 ```
 
 在文件顶部配置区选择要画的模型（`MODELS`）、画 loss 或 error（`PLOT_TYPE`）、纵轴上限（`Y_MAX_ERROR`，默认 30%）。图片默认保存为 `curve_cifar10.png`。
+
+同一模型有多个 TensorBoard 文件时，脚本按文件内的开始时间选择最新一次记录，跳过 `.incomplete` 文件，并打印所用路径。绘制错误率时优先使用 `error`，旧日志仅记录 `acc` 时按 `(1 - acc) × 100%` 换算。
 
 ### 层响应分析（论文 Figure 7）
 
